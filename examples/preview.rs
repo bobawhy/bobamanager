@@ -1,5 +1,5 @@
 //! Renders the interface with sample data:
-//! `cargo run --example preview -- out.png [state] [width] [height] [scale]`
+//! `cargo run --example preview -- out.png [state] [width] [height] [scale] [full]`
 mod demo;
 
 fn main() {
@@ -10,6 +10,8 @@ fn main() {
     let state = arg(1, "main");
     let mut app = demo::pose(&state, scale);
     app.maximized = w >= 1900.0;
+    // A sixth argument of "full" picks that layout.
+    app.full = arg(5, "compact") == "full";
     let mut s = demo::Screen::new(w, h, scale);
     s.frame(&mut app, 0.0, false);
     demo::act(&mut app, &state);

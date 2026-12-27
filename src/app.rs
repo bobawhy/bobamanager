@@ -219,8 +219,6 @@ pub struct Machine {
 }
 
 pub const LAYOUTS: [&str; 2] = ["Compact", "Full"];
-/// The size of a compact window.
-pub const COMPACT: (f32, f32) = (928.0, 624.0);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Menu {
@@ -311,8 +309,7 @@ pub enum Cmd {
     Rate,
     Sort,
     Theme,
-    /// Full or compact.
-    Layout(bool),
+    Layout,
     Minimize,
     ToggleMaximize,
     Close,
@@ -437,7 +434,7 @@ pub struct App {
     pub menu_spot: (f32, f32),
     pub acts: Vec<(Act, &'static str, bool)>,
     pub maximized: bool,
-    /// The full layout is what's on screen.
+    /// The full layout is picked.
     pub full: bool,
     pub active: bool,
     /// The theme that last filled the window, and the one it's spreading over
@@ -1285,6 +1282,19 @@ impl App {
         true
     }
 
+    /// Switches between the layouts. Picking the one that's there does nothing.
+    fn arrange(&mut self, full: bool) -> Option<Cmd> {
+        if self.full == full {
+            return None;
+        }
+        self.full = full;
+        self.motion.set(Anim::Reflow, 0.0);
+        // These belong where the list was, so they don't travel to where it is.
+        self.motion.forget(Anim::ColumnX);
+        self.motion.forget(Anim::ColumnW);
+        Some(Cmd::Layout)
+    }
+
     /// How many lines a menu has.
     pub fn lines(&self, m: Menu) -> usize {
         match m {
@@ -1427,8 +1437,7 @@ impl App {
                     self.theme = i.min(THEMES.len() - 1);
                     return Some(Cmd::Theme);
                 }
-                // Picking what's already there leaves the window alone.
-                Menu::Layout => return (self.full != (i == 1)).then_some(Cmd::Layout(i == 1)),
+                Menu::Layout => return self.arrange(i == 1),
                 Menu::Rate => {
                     self.rate = i.min(RATES.len() - 1);
                     return Some(Cmd::Rate);
@@ -2458,11 +2467,12 @@ mod tests {
     #[test]
     fn the_layout_menu_asks_only_for_a_change() {
         let mut a = app(Vec::new(), Sort::Cpu);
-        for (full, pick, want) in [(false, 1, Some(Cmd::Layout(true))), (true, 0, Some(Cmd::Layout(false))), (false, 0, None), (true, 1, None)] {
+        for (full, pick, want) in [(false, 1, Some(Cmd::Layout)), (true, 0, Some(Cmd::Layout)), (false, 0, None), (true, 1, None)] {
             a.full = full;
             a.activate(Hit::Open(Menu::Layout), 0);
             assert_eq!((a.menu, a.menu_at), (Some(Menu::Layout), full as usize));
             assert_eq!(a.activate(Hit::Item(pick), 0), want);
+            assert_eq!(a.full, pick == 1);
             assert_eq!(a.menu, None);
         }
     }

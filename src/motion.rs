@@ -15,6 +15,8 @@ pub enum Key {
     ColumnW,
     Menu,
     MenuFade,
+    /// How far a newly picked layout has faded in.
+    Reflow,
     /// What a dropdown calls itself.
     Label(Menu),
     /// Where the percent sign sits after a figure.

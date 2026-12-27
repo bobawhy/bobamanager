@@ -19,7 +19,8 @@ CPU temperature
   like C:\Program Files, since it then runs as one.
 
 Good to know
-  Layout, beside Theme, switches between a compact window and the full one.
+  Layout, beside Theme, rearranges the window: Compact, or Full with tasks
+  beside the sensors. Full needs a window at least 820 wide.
   Point at a chart to see that moment: load and temperatures, as they were.
   History keeps recording while the window is minimized or behind a game.
   Click a column to sort by it. The list keeps its order while you move over

@@ -5,7 +5,7 @@ use super::sampler::machine;
 use super::settings::Settings;
 use super::worker::{effort, News, Worker, NEWS};
 use super::{api, last_words, wide};
-use crate::app::{COMPACT, App, Cmd, Hit, Key, Temp, RATES};
+use crate::app::{App, Cmd, Hit, Key, Temp, RATES};
 use crate::frame::Painter;
 use crate::gfx::TextEngine;
 use crate::hash::Map;
@@ -248,7 +248,7 @@ impl State {
 
     fn settings(&mut self) -> Settings {
         let a = &self.app;
-        (self.settings.sort, self.settings.rate, self.settings.theme) = (a.sort, a.rate, a.theme);
+        (self.settings.sort, self.settings.rate, self.settings.theme, self.settings.full) = (a.sort, a.rate, a.theme, a.full);
         self.settings.clone()
     }
 }
@@ -264,25 +264,6 @@ fn save(hwnd: HWND) {
             || (p.showCmd == SW_SHOWMINIMIZED as u32 && p.flags & WPF_RESTORETOMAXIMIZED != 0);
     }
     s.save();
-}
-
-/// Brings the window to its compact size, around the middle of where it was.
-fn compact(hwnd: HWND) {
-    unsafe {
-        if IsZoomed(hwnd) != 0 {
-            ShowWindow(hwnd, SW_RESTORE);
-        }
-        let dpi = GetDpiForWindow(hwnd).max(96);
-        let k = dpi as f32 / 96.0;
-        let (w, h) = ((COMPACT.0 * k) as i32 + 2 * frame(dpi), (COMPACT.1 * k) as i32 + frame(dpi));
-        let mut r: RECT = zeroed();
-        GetWindowRect(hwnd, &mut r);
-        let room = monitor(hwnd).rcWork;
-        let (w, h) = (w.min(room.right - room.left), h.min(room.bottom - room.top));
-        let x = ((r.left + r.right - w) / 2).clamp(room.left, room.right - w);
-        let y = ((r.top + r.bottom - h) / 2).clamp(room.top, room.bottom - h);
-        SetWindowPos(hwnd, null_mut(), x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-    }
 }
 
 /// Matches the parts Windows draws, the outer border and shadow, to the theme.
@@ -392,15 +373,7 @@ fn run(hwnd: HWND, cmd: Cmd) {
                 dress(hwnd);
                 save(hwnd);
             }
-            Cmd::Layout(full) => {
-                if full {
-                    ShowWindow(hwnd, SW_MAXIMIZE);
-                } else {
-                    compact(hwnd);
-                }
-                save(hwnd);
-            }
-            Cmd::Sort => save(hwnd),
+            Cmd::Sort | Cmd::Layout => save(hwnd),
             Cmd::Rate => {
                 with(|s| s.worker.every(RATES[s.app.rate]));
                 save(hwnd);
@@ -990,7 +963,7 @@ pub fn main() {
         ChangeWindowMessageFilterEx(hwnd, SHOW, MSGFLT_ALLOW, null_mut());
 
         let mut app = App::new(machine);
-        (app.sort, app.rate, app.theme) = (settings.sort, settings.rate, settings.theme);
+        (app.sort, app.rate, app.theme, app.full) = (settings.sort, settings.rate, settings.theme, settings.full);
         app.motion.off = animations_off();
         let dpi = GetDpiForWindow(hwnd).max(96);
         STATE.with(|s| {

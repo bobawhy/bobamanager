@@ -109,32 +109,34 @@ const fn kit(size: Size) -> Kit {
     }
 }
 
-/// Places everything for a window of this size.
-pub fn layout(w: f32, h: f32) -> Layout {
-    arrange(w, h, false)
-}
+/// The least that the sensors and the tasks each take when side by side.
+const BESIDE: (f32, f32) = (284.0, 480.0);
 
-/// A maximized window takes the full layout on smaller screens too, so picking
-/// it from the menu works there.
-fn arrange(w: f32, h: f32, maximized: bool) -> Layout {
+/// Places everything for a window of this size, in the layout that was picked.
+/// The window's size only decides how large things are.
+pub fn layout(w: f32, h: f32, full: bool) -> Layout {
     let foot = Rect::new(0.0, h - FOOTER, w, FOOTER);
     let top = CAPTION + 6.0;
     let inner = w - 2.0 * PAD;
     let chart = |b: Rect, x: f32| Rect::new(b.x + x, b.y, b.w - x, b.h);
 
-    // Wide windows put the tasks beside the sensors, unless there's more
-    // height than width to use. All three then get a chart, one below the
-    // other, so a moment lines up through all of them.
+    // The full layout puts the tasks beside the sensors. All three then get a
+    // chart, one below the other, so a moment lines up through all of them. A
+    // window too small to hold that shows the compact one until it grows.
     let room = foot.y - PAD - top;
-    if w >= if maximized { 1000.0 } else { 1200.0 } && w > h * 1.4 && room >= 256.0 {
-        let both = inner - SPLIT;
-        let lw = (both * 0.56).min(1000.0).max(both * 0.47).round();
-        let sw = inner - SPLIT - lw;
+    let split = if w >= 1200.0 { SPLIT } else { 16.0 };
+    let both = inner - split;
+    if full && both >= BESIDE.0 + BESIDE.1 && room >= 256.0 {
+        let lw = (both * 0.56).min(1000.0).max(both * 0.47).max(BESIDE.1).min(both - BESIDE.0).round();
+        let sw = both - lw;
         let gap = if room >= 360.0 { 12.0 } else { 8.0 };
         let each = ((room - 2.0 * gap) / 3.0).floor();
+        // A column of figures needs its chart beside it, so narrow boxes keep
+        // to a row.
+        let fits = |s: Size| sw - kit(s).col >= 90.0;
         let size = match each {
-            e if e >= 380.0 => Size::Large,
-            e if e >= 240.0 => Size::Tall,
+            e if e >= 380.0 && fits(Size::Large) => Size::Large,
+            e if e >= 240.0 && fits(Size::Tall) => Size::Tall,
             e if e >= 122.0 => Size::Normal,
             _ => Size::Small,
         };
@@ -142,14 +144,15 @@ fn arrange(w: f32, h: f32, maximized: bool) -> Layout {
         let gpu = Rect::new(PAD, top, sw, each);
         let cpu = gpu.shift(0.0, each + gap);
         let ram = cpu.shift(0.0, each + gap);
-        let columns = each >= 180.0;
+        let columns = each >= 180.0 && fits(size);
         let x = if columns { k.col } else { k.chart_x };
         let (back, step) = pace(sw - x);
-        // Beside the degrees, or the button that's there without them. In a low
-        // box they share a line with what's below the figure.
+        // Beside the degrees, or the button that's there without them, and as
+        // tall: their name starts where the digits do, and they end on the line
+        // below those.
         let threads = columns.then(|| {
             let (x, bottom) = (k.pad + (k.temp * 3.4).max(97.0), each - k.foot);
-            let y = if size == Size::Normal { k.base + k.sub } else { bottom - 26.0 - k.temp * 1.3 };
+            let y = bottom - k.below - (k.temp * 0.72).round() + 9.0;
             Rect::new(cpu.x + x, cpu.y + y, k.col - k.pad - x, bottom - y)
         });
         return Layout {
@@ -166,7 +169,7 @@ fn arrange(w: f32, h: f32, maximized: bool) -> Layout {
             threads_box: None,
             threads,
             // The column names start where the boxes do.
-            list: Rect::new(PAD + sw + SPLIT, top - PILL.0, lw, foot.y - top + PILL.0),
+            list: Rect::new(PAD + sw + split, top - PILL.0, lw, foot.y - top + PILL.0),
             foot,
             columns,
             drop: if columns { 0.0 } else { ((each - k.h) / 2.0).round() },
@@ -231,11 +234,18 @@ pub fn draw(app: &mut App, c: &mut Canvas, theme: usize) {
     app.hits.clear();
     c.clear(c.pal.bg);
     let (w, h) = (c.width(), c.height());
-    let l = arrange(w, h, app.maximized);
-    app.full = l.beside;
+    let l = layout(w, h, app.full);
+    // A newly picked layout fades in.
+    let shown = app.motion.to(Key::Reflow, 1.0, EASY).clamp(0.0, 1.0);
+    if shown < 1.0 {
+        c.layer(Rect::new(0.0, CAPTION, w, h - CAPTION));
+    }
     tasks(app, c, l.list);
     sensors(app, c, &l);
     footer(app, c, l.foot);
+    if shown < 1.0 {
+        c.fade(shown);
+    }
     caption(app, c, w, theme);
     tip(app, c, w, h);
     sheet(app, c, w, h);
@@ -315,10 +325,6 @@ fn caption(app: &mut App, c: &mut Canvas, w: f32, theme: &Theme) {
         }
         c.swap(r.x + 34.0, CAP_LINE + 4.5, Align::Left, LABEL, mix(p.text2, p.text, hot), word, picked, k);
         chevron(c, r.right() - 15.5, CAP_LINE, 1.0 - 2.0 * open, mix(p.text3, p.text, hot));
-    }
-    // The name gives way in a narrow window. The logo says it too.
-    if x + 10.0 + c.measure(LABEL, "bobamanager") + 12.0 <= layout_at.x {
-        c.text(x + 10.0, CAP_LINE + 4.5, Align::Left, LABEL, if app.active { p.text2 } else { p.text3 }, "bobamanager");
     }
 }
 
@@ -850,7 +856,7 @@ fn threads(c: &mut Canvas, r: Rect, now: &[f32], was: &[f32], ease: f32, turn: f
     };
     c.text(r.x, r.y, Align::Left, SMALL, p.text3, name);
     c.swap(r.right(), r.y, Align::Right, SMALL, p.text2, &format!("{what}{}", top(was)), &format!("{what}{}", top(now)), turn);
-    let y0 = r.y + if l.size == Size::Small { 10.0 } else { 15.0 };
+    let y0 = r.y + if l.columns { 7.0 } else if l.size == Size::Small { 10.0 } else { 15.0 };
     let gap = 4.0;
     let h = (r.bottom() - y0 - gap * (lines - 1) as f32) / lines as f32;
     let pitch = r.w / cols as f32;
@@ -1503,9 +1509,11 @@ mod tests {
     #[test]
     fn everything_fits_at_every_size() {
         let mut seen = Vec::new();
-        for w in (520..3900).step_by(7) {
+        for (w, full) in (520..3900).step_by(7).flat_map(|w| [(w, false), (w, true)]) {
             for h in (330..2200).step_by(11) {
-                let l = layout(w as f32, h as f32);
+                let l = layout(w as f32, h as f32, full);
+                assert_eq!(l.beside, full && w >= 820 && h >= 382 || l.beside, "{w} x {h}");
+                assert!(full || !l.beside, "{w} x {h}");
                 let at = format!("{w} x {h}: {l:?}");
                 for (i, a) in [l.gpu, l.cpu, l.ram, l.list, l.foot].into_iter().enumerate() {
                     assert!(a.x >= 0.0 && a.y >= 0.0 && a.right() <= w as f32 + 0.01 && a.bottom() <= h as f32 + 0.01, "{at}");
@@ -1525,7 +1533,7 @@ mod tests {
                 }
                 if let (Some(t), Some(c)) = (l.threads, l.cpu_chart) {
                     let b = l.threads_box.unwrap_or(l.cpu);
-                    assert!(apart(t, c) && t.w >= 100.0 && t.h >= 40.0, "{at}");
+                    assert!(apart(t, c) && t.w >= 100.0 && t.h >= if l.columns { 24.0 } else { 40.0 }, "{at}");
                     assert!(t.x >= b.x && t.right() <= b.right() && t.bottom() <= b.bottom() - 12.0, "{at}");
                 }
                 assert!((5.5..11.8).contains(&l.step), "{at}");
@@ -1542,9 +1550,10 @@ mod tests {
         use crate::gfx::{List, TextEngine};
         let (mut text, mut list) = (TextEngine::new(None), List::default());
         for (w, h) in [(520, 330), (900, 400), (520, 460), (700, 520), (960, 520), (1280, 420), (940, 784), (1280, 1392), (1280, 720), (1920, 1032), (2560, 1392), (3840, 2100)] {
-            let l = layout(w as f32, h as f32);
+            let l = layout(w as f32, h as f32, w >= 1200);
             let k = kit(l.size);
             let mut a = worst(0);
+            a.full = w >= 1200;
             for t in [0.0, 5000.0] {
                 a.motion.begin(t);
                 list.begin(w, h, 1.0);
@@ -1703,6 +1712,8 @@ mod tests {
                 for (w, h) in (520..2700).step_by(53 * step).flat_map(|w| (330..1500).step_by(47 * step).map(move |h| (w, h))) {
                     let (dw, dh) = ((w as f32 * scale) as i32, (h as f32 * scale) as i32);
                     let mut a = worst(state);
+                    // Both layouts, turn about.
+                    a.full = (w / 53 + h / 47) % 2 == 0;
                     for t in [0.0, 5000.0] {
                         a.motion.begin(t);
                         list.begin(dw, dh, scale);

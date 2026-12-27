@@ -11,6 +11,8 @@ pub struct Settings {
     pub rate: usize,
     pub theme: usize,
     pub maximized: bool,
+    /// The full layout, not the compact one.
+    pub full: bool,
     /// Left, top, right and bottom of the window when it isn't maximized.
     pub place: Option<[i32; 4]>,
     pub on_top: bool,
@@ -20,7 +22,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { sort: Sort::Combined, rate: 1, theme: 0, maximized: false, place: None, on_top: false, admin: false }
+        Settings { sort: Sort::Combined, rate: 1, theme: 0, maximized: false, full: false, place: None, on_top: false, admin: false }
     }
 }
 
@@ -45,6 +47,7 @@ impl Settings {
                 "every" => s.rate = v.parse().ok().and_then(|ms: u32| RATES.iter().position(|&r| r == ms)).unwrap_or(s.rate),
                 "theme" => s.theme = THEMES.iter().position(|t| t.key == v).unwrap_or(s.theme),
                 "maximized" => s.maximized = v == "1",
+                "layout" => s.full = v == "full",
                 "place" => {
                     let n: Option<Vec<i32>> = v.split(',').map(|n| n.trim().parse().ok()).collect();
                     s.place = n.and_then(|n| n.try_into().ok()).filter(|[l, t, r, b]: &[i32; 4]| {
@@ -63,10 +66,11 @@ impl Settings {
     fn text(&self) -> String {
         let place = self.place.map_or(String::new(), |[l, t, r, b]| format!("place={l},{t},{r},{b}\n"));
         format!(
-            "sort={}\nevery={}\ntheme={}\nmaximized={}\n{place}ontop={}\nadmin={}\n",
+            "sort={}\nevery={}\ntheme={}\nlayout={}\nmaximized={}\n{place}ontop={}\nadmin={}\n",
             Sort::ALL.iter().position(|&s| s == self.sort).unwrap_or(3),
             RATES[self.rate],
             THEMES[self.theme].key,
+            if self.full { "full" } else { "compact" },
             self.maximized as u8,
             self.on_top as u8,
             self.admin as u8,
@@ -96,7 +100,7 @@ mod tests {
 
     #[test]
     fn settings_survive_a_round_trip() {
-        let s = Settings { sort: Sort::Gpu, rate: 3, theme: 4, maximized: true, place: Some([-1200, 40, -200, 800]), on_top: true, admin: true };
+        let s = Settings { sort: Sort::Gpu, rate: 3, theme: 4, maximized: true, full: true, place: Some([-1200, 40, -200, 800]), on_top: true, admin: true };
         assert_eq!(Settings::parse(&s.text()), s);
     }
 
