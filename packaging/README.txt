@@ -1,4 +1,4 @@
-bobamanager 1.0.0
+bobamanager 1.1.0
 
 Run bobamanager.exe. There's nothing to install. Windows may warn that it
 doesn't recognize the app, because it isn't signed: More info > Run anyway.
@@ -7,7 +7,8 @@ app and can't make an exception for one. It's under Windows Security > App &
 browser control, and switching it off lowers your protection for all apps.
 
 CPU temperature
-  Ryzen chips only hand it to a driver. Click "Show temp" on the CPU box:
+  Processors only hand it to a driver. AMD Ryzen has been tried; Intel and
+  older AMD support is new and not tested. Click "Show temp" on the CPU box:
   install PawnIO (official edition), then reopen as admin from there. From
   then on Windows asks for permission each time you open bobamanager. Say no
   once and it stops asking.
@@ -18,6 +19,7 @@ CPU temperature
   like C:\Program Files, since it then runs as one.
 
 Good to know
+  Layout, beside Theme, switches between a compact window and the full one.
   Point at a chart to see that moment: load and temperatures, as they were.
   History keeps recording while the window is minimized or behind a game.
   Click a column to sort by it. The list keeps its order while you move over
@@ -47,6 +49,6 @@ Source code
 
 Licenses
   bobamanager is under the MIT license (LICENSE.txt). It carries the Geist
-  fonts (SIL Open Font License), the PawnIO AMDFamily17 module (LGPL 2.1,
+  fonts (SIL Open Font License), three PawnIO modules (LGPL 2.1,
   source at github.com/namazso/PawnIO.Modules) and a few Rust libraries.
   Details in the licenses folder.

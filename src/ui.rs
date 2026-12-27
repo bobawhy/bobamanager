@@ -8,6 +8,7 @@ use crate::theme::{Palette, Theme, THEMES};
 /// For things that should be there, or gone, before anyone notices a fade.
 const QUICK: f32 = 0.1;
 
+const MARK: Style = Style::new(Face::SemiBold, 16.0, -0.01);
 const LABEL: Style = Style::new(Face::Medium, 13.0, 0.0);
 const SMALL: Style = Style::new(Face::Regular, 12.5, 0.0);
 const SMALL_ON: Style = Style::new(Face::Medium, 12.5, 0.0);
@@ -49,6 +50,8 @@ pub enum Size {
 #[derive(Clone, Debug)]
 pub struct Layout {
     pub size: Size,
+    /// The full layout: the sensors beside the tasks.
+    pub beside: bool,
     pub gpu: Rect,
     pub cpu: Rect,
     pub ram: Rect,
@@ -108,6 +111,12 @@ const fn kit(size: Size) -> Kit {
 
 /// Places everything for a window of this size.
 pub fn layout(w: f32, h: f32) -> Layout {
+    arrange(w, h, false)
+}
+
+/// A maximized window takes the full layout on smaller screens too, so picking
+/// it from the menu works there.
+fn arrange(w: f32, h: f32, maximized: bool) -> Layout {
     let foot = Rect::new(0.0, h - FOOTER, w, FOOTER);
     let top = CAPTION + 6.0;
     let inner = w - 2.0 * PAD;
@@ -117,7 +126,7 @@ pub fn layout(w: f32, h: f32) -> Layout {
     // height than width to use. All three then get a chart, one below the
     // other, so a moment lines up through all of them.
     let room = foot.y - PAD - top;
-    if w >= 1200.0 && w > h * 1.4 && room >= 256.0 {
+    if w >= if maximized { 1000.0 } else { 1200.0 } && w > h * 1.4 && room >= 256.0 {
         let both = inner - SPLIT;
         let lw = (both * 0.56).min(1000.0).max(both * 0.47).round();
         let sw = inner - SPLIT - lw;
@@ -145,6 +154,7 @@ pub fn layout(w: f32, h: f32) -> Layout {
         });
         return Layout {
             size,
+            beside: true,
             gpu,
             cpu,
             ram,
@@ -170,7 +180,7 @@ pub fn layout(w: f32, h: f32) -> Layout {
         let ram = Rect { w: inner - 2.0 * each, ..cpu.shift(each, 0.0) };
         let y = gpu.bottom() + 12.0;
         let list = Rect::new(PAD, y, inner, foot.y - y);
-        return Layout { size: Size::Strip, gpu, cpu, ram, gpu_chart: None, cpu_chart: None, ram_chart: None, back: 0, step: STEP, threads_box: None, threads: None, list, foot, columns: false, drop: 0.0 };
+        return Layout { size: Size::Strip, beside: false, gpu, cpu, ram, gpu_chart: None, cpu_chart: None, ram_chart: None, back: 0, step: STEP, threads_box: None, threads: None, list, foot, columns: false, drop: 0.0 };
     }
 
     // Four boxes: GPU and RAM, and below them CPU and its threads. Both charts
@@ -186,6 +196,7 @@ pub fn layout(w: f32, h: f32) -> Layout {
     let (back, step) = pace(gpu.w - k.chart_x);
     Layout {
         size,
+        beside: false,
         gpu,
         cpu,
         ram,
@@ -220,7 +231,8 @@ pub fn draw(app: &mut App, c: &mut Canvas, theme: usize) {
     app.hits.clear();
     c.clear(c.pal.bg);
     let (w, h) = (c.width(), c.height());
-    let l = layout(w, h);
+    let l = arrange(w, h, app.maximized);
+    app.full = l.beside;
     tasks(app, c, l.list);
     sensors(app, c, &l);
     footer(app, c, l.foot);
@@ -253,11 +265,13 @@ fn turned(app: &mut App) -> f32 {
 
 fn caption(app: &mut App, c: &mut Canvas, w: f32, theme: &Theme) {
     let p = c.pal;
-    const MARK: f32 = 24.0;
-    if let Some(m) = &app.mark {
-        c.icon(PAD, c.snap(CAP_LINE - MARK / 2.0), m, 1.0);
+    // The logo is lettering in the theme's own colours.
+    let ink = if app.active { p.text } else { p.text3 };
+    let brace = if app.active { p.accent } else { p.text3 };
+    let mut x = PAD;
+    for (part, color) in [("{", brace), ("bm", ink), ("}", brace)] {
+        x += c.text(x, CAP_LINE + 5.0, Align::Left, MARK, color, part);
     }
-    c.text(PAD + MARK + 10.0, CAP_LINE + 4.5, Align::Left, LABEL, if app.active { p.text } else { p.text3 }, "bobamanager");
 
     let t = c.hair();
     for (i, hit) in [Hit::Close, Hit::Maximize, Hit::Minimize].into_iter().enumerate() {
@@ -282,20 +296,46 @@ fn caption(app: &mut App, c: &mut Canvas, w: f32, theme: &Theme) {
         }
     }
 
-    // Theme picker, right beside the window buttons. As wide as the longest
-    // name, so it never moves.
+    // Theme picker, right beside the window buttons, and the layout picker
+    // beside that. Each is as wide as its longest word, so neither ever moves.
+    // They go by what they're for, and say what's picked while they're open.
     let widest = THEMES.iter().map(|t| c.measure(LABEL, t.name)).fold(0.0, f32::max);
-    let r = theme_button(w, widest);
-    let hit = Hit::Open(Menu::Theme);
-    let (hot, open) = opener(app, c, r, hit, Menu::Theme, 1.0);
-    swatch(c, r.x + 19.0, CAP_LINE, 6.0, p.accent, p.bg, p.edge);
-    c.text(r.x + 34.0, CAP_LINE + 4.5, Align::Left, LABEL, mix(p.text2, p.text, hot), theme.name);
-    chevron(c, r.right() - 15.5, CAP_LINE, 1.0 - 2.0 * open, mix(p.text3, p.text, hot));
+    let theme_at = dropdown(w - 3.0 * CAP_BUTTON - 12.0, widest);
+    let widest = LAYOUTS.iter().chain(&["Layout"]).map(|s| c.measure(LABEL, s)).fold(0.0, f32::max);
+    let layout_at = dropdown(theme_at.x - 8.0, widest);
+    let view = LAYOUTS[app.full as usize];
+    for (r, menu, word, picked) in [(layout_at, Menu::Layout, "Layout", view), (theme_at, Menu::Theme, "Theme", theme.name)] {
+        let hit = Hit::Open(menu);
+        let (hot, open) = opener(app, c, r, hit, menu, 1.0);
+        let k = app.motion.on(Key::Label(menu), app.menu == Some(menu), EASY);
+        if menu == Menu::Theme {
+            swatch(c, r.x + 19.0, CAP_LINE, 6.0, p.accent, p.bg, p.edge);
+        } else {
+            frame_glyph(c, r.x + 19.0, CAP_LINE, app.full, mix(p.text2, p.text, hot));
+        }
+        c.swap(r.x + 34.0, CAP_LINE + 4.5, Align::Left, LABEL, mix(p.text2, p.text, hot), word, picked, k);
+        chevron(c, r.right() - 15.5, CAP_LINE, 1.0 - 2.0 * open, mix(p.text3, p.text, hot));
+    }
+    // The name gives way in a narrow window. The logo says it too.
+    if x + 10.0 + c.measure(LABEL, "bobamanager") + 12.0 <= layout_at.x {
+        c.text(x + 10.0, CAP_LINE + 4.5, Align::Left, LABEL, if app.active { p.text2 } else { p.text3 }, "bobamanager");
+    }
 }
 
-fn theme_button(w: f32, widest: f32) -> Rect {
+/// A little window, split the way its layout is.
+fn frame_glyph(c: &mut Canvas, x: f32, y: f32, full: bool, ink: Rgb) {
+    let (x, y, t) = (c.snap(x - 6.5), c.snap(y - 5.5), c.hair());
+    c.round_border(Rect::new(x, y, 13.0, 11.0), 2.5, ink);
+    if full {
+        c.rect(Rect::new(c.snap(x + 5.0), y + 1.0, t, 9.0), ink, 1.0);
+    } else {
+        c.rect(Rect::new(x + 1.0, c.snap(y + 4.0), 11.0, t), ink, 1.0);
+    }
+}
+
+fn dropdown(right: f32, widest: f32) -> Rect {
     let tw = widest.ceil() + 62.0;
-    Rect::new(w - 3.0 * CAP_BUTTON - 12.0 - tw, CAP_LINE - 14.0, tw, 28.0)
+    Rect::new(right - tw, CAP_LINE - 14.0, tw, 28.0)
 }
 
 /// The body of a button that opens a menu. Returns how lit it is and how far
@@ -341,6 +381,7 @@ fn menu(app: &mut App, c: &mut Canvas, w: f32, h: f32) {
     let mh = 12.0 + LINE_H * n as f32;
     let anchor = app.hits.iter().find(|h| h.1 == Hit::Open(which)).map(|h| h.0).unwrap_or_default();
     let (rest, from) = match which {
+        Menu::Layout => (Rect::new(anchor.right() - 148.0, anchor.bottom() + 6.0, 148.0, mh), -8.0),
         Menu::Theme => (Rect::new(anchor.right() - 188.0, anchor.bottom() + 6.0, 188.0, mh), -8.0),
         Menu::Rate => (Rect::new(anchor.x, anchor.y - 6.0 - mh, 148.0, mh), 8.0),
         Menu::Task => {
@@ -358,6 +399,7 @@ fn menu(app: &mut App, c: &mut Canvas, w: f32, h: f32) {
     let picked = match which {
         Menu::Theme => app.theme,
         Menu::Rate => app.rate,
+        Menu::Layout => app.full as usize,
         Menu::Task => n,
     };
     for i in 0..n {
@@ -368,6 +410,10 @@ fn menu(app: &mut App, c: &mut Canvas, w: f32, h: f32) {
         let ink = if works { mix(p.text2, p.text, lit) } else { p.text3 };
         let x = r.x + EDGE;
         match which {
+            Menu::Layout => {
+                frame_glyph(c, x + 6.5, cy, i == 1, ink);
+                c.text(x + 23.0, cy + 4.5, Align::Left, LABEL, ink, LAYOUTS[i]);
+            }
             Menu::Theme => {
                 let t = &THEMES[i];
                 swatch(c, x + 6.5, cy, 6.5, t.pal.accent, t.pal.bg, t.pal.edge);
@@ -1056,13 +1102,16 @@ fn row(app: &mut App, c: &mut Canvas, r: Rect, live: bool, task: &Task, k: &RowK
             }
         }
     } else {
-        let icon = app.icons.get(&task.id).cloned().flatten();
+        // This app's own picture is drawn in the theme's colours.
+        let icon = app.icons.get(&task.id).cloned().flatten().filter(|_| !task.own);
         let seen = app.motion.from(Key::Icon(task.id), 0.0, icon.is_some() as u8 as f32, EASY).clamp(0.0, 1.0);
         if seen < 1.0 {
             // Programs without a picture of their own get their first letter.
             c.alpha = here * (1.0 - seen);
             c.round_rect(Rect::new(ix, cy - 10.0, 20.0, 20.0), 5.5, mix(ground, p.text, 0.11), 1.0);
-            if let Some(first) = task.name.chars().find(|c| c.is_alphanumeric()) {
+            if task.own {
+                c.text(ix + 10.0, cy + 4.0, Align::Center, LETTER, p.accent, "bm");
+            } else if let Some(first) = task.name.chars().find(|c| c.is_alphanumeric()) {
                 c.text(ix + 10.0, cy + 4.0, Align::Center, LETTER, p.text2, &first.to_uppercase().to_string());
             }
             c.alpha = here;
@@ -1409,7 +1458,7 @@ fn sheet(app: &mut App, c: &mut Canvas, w: f32, h: f32) {
         "Play on FACEIT? Skip this. Its anti-cheat blocks PawnIO."
     };
     for (i, (l, ink)) in [
-        ("Ryzen chips only hand their temperature to a driver. PawnIO is a small", p.text2),
+        ("Processors only hand their temperature to a driver. PawnIO is a small", p.text2),
         ("signed one made for this. LibreHardwareMonitor uses it too.", p.text2),
         (note, p.text),
     ]

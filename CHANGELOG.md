@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- A Layout menu beside Theme: **Compact** or **Full**.
+- Both menus go by their name, and show your pick while they're open.
+- The logo in the app is drawn in the colors of the theme.
+- CPU temperature on Intel and older AMD processors **(not tested)**.
+
 ## 1.0.0
 
 First release on GitHub.

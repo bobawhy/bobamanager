@@ -19,6 +19,7 @@
 - Heaviest tasks, sorted by CPU, RAM, GPU or Combined (the average of the three).
 - Open a program to see each of its processes, what each is for, and end just one.
 - Six themes.
+- Two layouts, **Compact** and **Full**, picked beside the theme.
 - One exe of about 1 MB. Nothing to install, and no network code.
 
 ## Compared with Task Manager
@@ -30,10 +31,11 @@
 
 One 60-second reading on a Ryzen 5 7600X, with both open. Your numbers will vary.
 
-**Download** `bobamanager-1.0.0-windows-x64.zip`, unzip it and run `bobamanager.exe`.
+**Download** `bobamanager-1.1.0-windows-x64.zip`, unzip it and run `bobamanager.exe`.
 64-bit Windows 10 or 11. The exe isn't code-signed, so Windows may warn you: **More info > Run anyway**.
 
-_CPU temperature needs an AMD Ryzen and PawnIO (see the readme)._
+_CPU temperature needs PawnIO (see the readme)._
+
 ## Download
 
 1. Get `bobamanager-x.y.z-windows-x64.zip` from [Releases](../../releases/latest).
@@ -47,8 +49,9 @@ You need 64-bit Windows 10 or 11.
 
 ## CPU temperature
 
-This works on AMD Ryzen only. The chip hands its temperature to nothing but a
-driver:
+A processor hands its temperature to nothing but a driver. AMD Ryzen is the
+one that has been tried. Intel and older AMD processors are new in 1.1.0 and
+**not tested**.
 
 1. Click **Show temp** on the CPU box.
 2. Install [PawnIO](https://pawnio.eu) (official edition).
@@ -112,5 +115,5 @@ Colors are in `src/theme.rs`, layout in `src/ui.rs`, sensors in `src/win/`.
 
 ## License
 
-[MIT](LICENSE). It carries the Geist fonts, a PawnIO module and a few Rust
+[MIT](LICENSE). It carries the Geist fonts, PawnIO modules and a few Rust
 libraries under their own terms: see [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md).

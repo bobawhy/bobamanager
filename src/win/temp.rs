@@ -1,5 +1,6 @@
-//! Ryzen temperature through PawnIO, a signed driver that only runs signed
-//! modules. The bundled module can read chip registers for family 17h and up.
+//! Processor temperature through PawnIO, a signed driver that only runs signed
+//! modules. There's one bundled for each way of asking: Ryzen, older AMD chips
+//! and Intel. Only the Ryzen one has been tried on real hardware.
 
 use super::wide;
 use crate::app::Temp;
@@ -10,14 +11,71 @@ use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
-const MODULE: &[u8] = include_bytes!("../../assets/pawnio/AMDFamily17.bin");
+const ZEN: &[u8] = include_bytes!("../../assets/pawnio/AMDFamily17.bin");
+const OLD_AMD: &[u8] = include_bytes!("../../assets/pawnio/AMDFamily10.bin");
+const INTEL: &[u8] = include_bytes!("../../assets/pawnio/IntelMSR.bin");
 const LOAD: u32 = (41394 << 16) | (0x821 << 2);
 const EXECUTE: u32 = (41394 << 16) | (0x841 << 2);
 /// THM_TCON_CUR_TMP, the sensor the chip's own boost control uses.
 const CUR_TMP: u64 = 0x0005_9800;
+/// The same before Ryzen: a PCI register, or behind the SMU on late FX-era
+/// laptop chips.
+const OLD_TMP: u64 = 0xA4;
+const OLD_SMU_TMP: u64 = 0xD820_0CA4;
+/// Intel counts down from a limit, per core and for the whole package.
+const TJ_TARGET: u64 = 0x1A2;
+const CORE_STATUS: u64 = 0x19C;
+const PACKAGE_STATUS: u64 = 0x1B1;
+
+/// How this processor is asked.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Kind {
+    Zen,
+    OldAmd { smu: bool },
+    Intel { package: bool },
+}
+
+fn kind_of(vendor: [u8; 4], (family, model): (u32, u32), thermal: u32) -> Option<Kind> {
+    match &vendor {
+        b"Auth" if family >= 0x17 => Some(Kind::Zen),
+        b"Auth" if (0x10..=0x16).contains(&family) => Some(Kind::OldAmd { smu: family == 0x15 && (0x60..=0x7F).contains(&model) }),
+        // It has to say it has a sensor at all.
+        b"Genu" if thermal & 1 != 0 => Some(Kind::Intel { package: thermal & 0x40 != 0 }),
+        _ => None,
+    }
+}
+
+fn kind() -> Option<Kind> {
+    let v = __cpuid(0);
+    let thermal = if v.eax >= 6 { __cpuid(6).eax } else { 0 };
+    kind_of(v.ebx.to_le_bytes(), family_model(__cpuid(1).eax), thermal)
+}
+
+fn family_model(eax: u32) -> (u32, u32) {
+    let base = (eax >> 8) & 0xF;
+    let family = if base == 0xF { base + ((eax >> 20) & 0xFF) } else { base };
+    (family, (eax >> 12 & 0xF0) | (eax >> 4 & 0xF))
+}
+
+fn decode_old(reg: u32, smu: bool) -> Option<f32> {
+    let select = reg & 0x30000;
+    if smu && select != 0 {
+        return None;
+    }
+    let t = (reg >> 21) as f32 * 0.125;
+    Some(if select == 0x30000 { t - 49.0 } else { t })
+}
+
+/// Degrees from the two Intel registers. A core says whether its number is
+/// good; the package's is always taken.
+fn decode_intel(status: u64, tj: u32, package: bool) -> Option<f32> {
+    (package || status & 0x8000_0000 != 0).then(|| tj as f32 - ((status >> 16) & 0x7F) as f32)
+}
 
 pub struct CpuTemp {
-    ryzen: bool,
+    kind: Option<Kind>,
+    /// The limit Intel counts down from, once it's been asked.
+    tj: u32,
     dev: HANDLE,
     pci: HANDLE,
     last: Temp,
@@ -72,12 +130,8 @@ fn decode(reg: u32) -> f32 {
 
 /// Family and model of an AMD processor.
 fn chip() -> Option<(u32, u32)> {
-    let v = __cpuid(0);
-    let amd = v.ebx == u32::from_le_bytes(*b"Auth") && v.edx == u32::from_le_bytes(*b"enti");
-    let eax = __cpuid(1).eax;
-    let base = (eax >> 8) & 0xF;
-    let family = if base == 0xF { base + ((eax >> 20) & 0xFF) } else { base };
-    amd.then_some((family, (eax >> 12 & 0xF0) | (eax >> 4 & 0xF)))
+    let amd = __cpuid(0).ebx == u32::from_le_bytes(*b"Auth");
+    amd.then(|| family_model(__cpuid(1).eax))
 }
 
 /// Ryzen 7000 and later are made to sit at 95 degrees under full load.
@@ -87,21 +141,26 @@ fn runs_at_95((family, model): (u32, u32)) -> bool {
 
 /// Degrees from which this processor counts as hot.
 pub fn hot() -> f32 {
-    if chip().is_some_and(runs_at_95) { 96.0 } else { 90.0 }
+    if matches!(kind(), Some(Kind::Intel { .. })) || chip().is_some_and(runs_at_95) { 96.0 } else { 90.0 }
 }
 
 impl CpuTemp {
     pub fn new() -> Self {
-        let mut t = CpuTemp { ryzen: chip().is_some_and(|c| c.0 >= 0x17), dev: null_mut(), pci: null_mut(), last: Temp::Missing, failed: 0, error: 0, looks: Looks::default(), went_in: Looks::default() };
+        let mut t = CpuTemp { kind: kind(), tj: 0, dev: null_mut(), pci: null_mut(), last: Temp::Missing, failed: 0, error: 0, looks: Looks::default(), went_in: Looks::default() };
         t.open();
         t
     }
 
     fn open(&mut self) {
-        if !self.ryzen {
+        let Some(kind) = self.kind else {
             self.last = Temp::Missing;
             return;
-        }
+        };
+        let module = match kind {
+            Kind::Zen => ZEN,
+            Kind::OldAmd { .. } => OLD_AMD,
+            Kind::Intel { .. } => INTEL,
+        };
         unsafe {
             let path = wide(r"\\?\GLOBALROOT\Device\PawnIO");
             let h = CreateFileW(
@@ -119,7 +178,7 @@ impl CpuTemp {
                 return;
             }
             let mut n = 0;
-            if DeviceIoControl(h, LOAD, MODULE.as_ptr().cast(), MODULE.len() as u32, null_mut(), 0, &mut n, null_mut()) == 0 {
+            if DeviceIoControl(h, LOAD, module.as_ptr().cast(), module.len() as u32, null_mut(), 0, &mut n, null_mut()) == 0 {
                 self.error = GetLastError();
                 self.last = Temp::Missing;
                 CloseHandle(h);
@@ -138,22 +197,26 @@ impl CpuTemp {
         }
     }
 
-    unsafe fn read(&mut self) -> Option<f32> {
+    /// Runs one function of the loaded module.
+    unsafe fn call(&mut self, name: &str, args: &[u64]) -> Option<u64> {
         if !self.pci.is_null() {
             let w = WaitForSingleObject(self.pci, 20);
             if w != WAIT_OBJECT_0 && w != WAIT_ABANDONED {
                 return None;
             }
         }
-        let mut input = [0u8; 40];
-        input[..14].copy_from_slice(b"ioctl_read_smn");
-        input[32..].copy_from_slice(&CUR_TMP.to_le_bytes());
+        // The name in 32 bytes, then the arguments.
+        let mut input = [0u8; 48];
+        input[..name.len()].copy_from_slice(name.as_bytes());
+        for (i, a) in args.iter().take(2).enumerate() {
+            input[32 + 8 * i..40 + 8 * i].copy_from_slice(&a.to_le_bytes());
+        }
         let (mut out, mut n) = (0u64, 0u32);
         let ok = DeviceIoControl(
             self.dev,
             EXECUTE,
             input.as_ptr().cast(),
-            input.len() as u32,
+            32 + 8 * args.len().min(2) as u32,
             (&mut out as *mut u64).cast(),
             8,
             &mut n,
@@ -169,11 +232,27 @@ impl CpuTemp {
             self.dev = null_mut();
             return None;
         }
-        Some(decode(out as u32))
+        Some(out)
+    }
+
+    unsafe fn read(&mut self) -> Option<f32> {
+        match self.kind? {
+            Kind::Zen => self.call("ioctl_read_smn", &[CUR_TMP]).map(|v| decode(v as u32)),
+            Kind::OldAmd { smu: true } => self.call("ioctl_read_smu", &[OLD_SMU_TMP]).and_then(|v| decode_old(v as u32, true)),
+            Kind::OldAmd { smu: false } => self.call("ioctl_read_miscctl", &[0, OLD_TMP]).and_then(|v| decode_old(v as u32, false)),
+            Kind::Intel { package } => {
+                if self.tj == 0 {
+                    let t = (self.call("ioctl_read_msr", &[TJ_TARGET])? >> 16) as u32 & 0xFF;
+                    self.tj = if t == 0 { 100 } else { t };
+                }
+                let status = self.call("ioctl_read_msr", &[if package { PACKAGE_STATUS } else { CORE_STATUS }])?;
+                decode_intel(status, self.tj, package)
+            }
+        }
     }
 
     pub fn status(&self) -> String {
-        format!("ryzen {}, open {}, last error {}, {:?}", self.ryzen, !self.dev.is_null(), self.error, self.last)
+        format!("sensor {:?}, open {}, last error {}, {:?}", self.kind, !self.dev.is_null(), self.error, self.last)
     }
 
     pub fn works(&self) -> bool {
@@ -220,7 +299,27 @@ impl Default for CpuTemp {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode, runs_at_95, Looks};
+    use super::{decode, decode_intel, decode_old, kind_of, runs_at_95, Kind, Looks};
+
+    #[test]
+    fn each_maker_is_asked_its_own_way() {
+        assert_eq!(kind_of(*b"Auth", (0x19, 0x61), 0), Some(Kind::Zen));
+        assert_eq!(kind_of(*b"Auth", (0x15, 0x02), 0), Some(Kind::OldAmd { smu: false }));
+        assert_eq!(kind_of(*b"Auth", (0x15, 0x65), 0), Some(Kind::OldAmd { smu: true }));
+        assert_eq!(kind_of(*b"Genu", (6, 0x97), 0x41), Some(Kind::Intel { package: true }));
+        assert_eq!(kind_of(*b"Genu", (6, 0x17), 0x01), Some(Kind::Intel { package: false }));
+        assert_eq!((kind_of(*b"Genu", (6, 0x97), 0), kind_of(*b"Auth", (0x0F, 4), 0), kind_of(*b"Cent", (6, 1), 1)), (None, None, None));
+    }
+
+    #[test]
+    fn older_and_intel_registers_decode() {
+        assert_eq!(decode_old(400 << 21, false), Some(50.0));
+        assert_eq!(decode_old((792 << 21) | 0x30000, false), Some(50.0));
+        assert_eq!(decode_old((400 << 21) | 0x30000, true), None);
+        assert_eq!(decode_intel(0x8000_0000 | (45 << 16), 100, false), Some(55.0));
+        assert_eq!(decode_intel(45 << 16, 100, false), None);
+        assert_eq!(decode_intel(30 << 16, 105, true), Some(75.0));
+    }
 
     #[test]
     fn a_false_reading_changes_nothing() {

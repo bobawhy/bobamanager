@@ -218,9 +218,15 @@ pub struct Machine {
     pub cpu_hot: f32,
 }
 
+pub const LAYOUTS: [&str; 2] = ["Compact", "Full"];
+/// The size of a compact window.
+pub const COMPACT: (f32, f32) = (928.0, 624.0);
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Menu {
     Theme,
+    /// Compact or full.
+    Layout,
     Rate,
     /// What can be done with the picked task.
     Task,
@@ -281,7 +287,6 @@ impl Hit {
         Some(match self {
             Hit::Sort(Sort::Combined) if gpu => "Average of CPU, GPU and share of RAM",
             Hit::Sort(Sort::Combined) => "Average of CPU and share of RAM",
-            Hit::Open(Menu::Theme) => "Theme",
             Hit::Hint(Hint::Pick) => "Pick a task first",
             Hit::Hint(Hint::Locked) => "Windows needs this one running",
             Hit::Hint(Hint::Own) => "That's this window",
@@ -306,6 +311,8 @@ pub enum Cmd {
     Rate,
     Sort,
     Theme,
+    /// Full or compact.
+    Layout(bool),
     Minimize,
     ToggleMaximize,
     Close,
@@ -385,7 +392,6 @@ pub struct App {
     pub names: Map<u32, Arc<str>>,
     pub icons: Map<u32, Option<Rc<Icon>>>,
     /// The app's own picture, at the size the title bar needs.
-    pub mark: Option<Rc<Icon>>,
     pub sort: Sort,
     /// Position in `RATES`.
     pub rate: usize,
@@ -431,6 +437,8 @@ pub struct App {
     pub menu_spot: (f32, f32),
     pub acts: Vec<(Act, &'static str, bool)>,
     pub maximized: bool,
+    /// The full layout is what's on screen.
+    pub full: bool,
     pub active: bool,
     /// The theme that last filled the window, and the one it's spreading over
     /// since when.
@@ -492,7 +500,6 @@ impl App {
             opened: None,
             names: Map::default(),
             icons: Map::default(),
-            mark: None,
             sort: Sort::Combined,
             rate: 1,
             theme: 0,
@@ -523,6 +530,7 @@ impl App {
             menu_spot: (0.0, 0.0),
             acts: Vec::new(),
             maximized: false,
+            full: false,
             active: true,
             theme_drawn: None,
             theme_from: None,
@@ -1281,6 +1289,7 @@ impl App {
     pub fn lines(&self, m: Menu) -> usize {
         match m {
             Menu::Theme => THEMES.len(),
+            Menu::Layout => LAYOUTS.len(),
             Menu::Rate => RATES.len(),
             Menu::Task => self.acts.len(),
         }
@@ -1404,7 +1413,11 @@ impl App {
                 if self.menu.take() != Some(m) {
                     self.menu = Some(m);
                     self.menu_shown = m;
-                    self.menu_at = if m == Menu::Theme { self.theme } else { self.rate };
+                    self.menu_at = match m {
+                        Menu::Theme => self.theme,
+                        Menu::Layout => self.full as usize,
+                        _ => self.rate,
+                    };
                     self.light_menu();
                 }
             }
@@ -1414,6 +1427,8 @@ impl App {
                     self.theme = i.min(THEMES.len() - 1);
                     return Some(Cmd::Theme);
                 }
+                // Picking what's already there leaves the window alone.
+                Menu::Layout => return (self.full != (i == 1)).then_some(Cmd::Layout(i == 1)),
                 Menu::Rate => {
                     self.rate = i.min(RATES.len() - 1);
                     return Some(Cmd::Rate);
@@ -2438,5 +2453,17 @@ mod tests {
         assert_eq!(amount(1000 << 20), ("1.0".into(), "GB"));
         assert_eq!(amount(3000), ("1".into(), "MB"));
         assert_eq!((rate_text(500), rate_text(2000)), ("0.5 s".into(), "2 s".into()));
+    }
+
+    #[test]
+    fn the_layout_menu_asks_only_for_a_change() {
+        let mut a = app(Vec::new(), Sort::Cpu);
+        for (full, pick, want) in [(false, 1, Some(Cmd::Layout(true))), (true, 0, Some(Cmd::Layout(false))), (false, 0, None), (true, 1, None)] {
+            a.full = full;
+            a.activate(Hit::Open(Menu::Layout), 0);
+            assert_eq!((a.menu, a.menu_at), (Some(Menu::Layout), full as usize));
+            assert_eq!(a.activate(Hit::Item(pick), 0), want);
+            assert_eq!(a.menu, None);
+        }
     }
 }

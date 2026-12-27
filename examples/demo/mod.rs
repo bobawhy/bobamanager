@@ -130,9 +130,6 @@ pub fn app(scale: f32) -> App {
             app.icons.insert(r.0, Some(Rc::new(swatch(a, b, c, px))));
         }
     }
-    let mark = include_bytes!("../../assets/mark-96.bgra");
-    app.mark = Some(Rc::new(Icon::scaled(mark, 96, (24.0 * scale).round() as u32, 0.0)));
-    app.icons.insert(18, Some(Rc::new(Icon::scaled(mark, 96, px, 0.0))));
     app
 }
 

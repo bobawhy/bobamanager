@@ -2,7 +2,7 @@
 //! damped, so nothing bounces, and a change of mind halfway keeps its speed
 //! instead of jerking to a new start.
 
-use crate::app::{Hit, Sort};
+use crate::app::{Hit, Menu, Sort};
 use crate::hash::Map;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -15,6 +15,8 @@ pub enum Key {
     ColumnW,
     Menu,
     MenuFade,
+    /// What a dropdown calls itself.
+    Label(Menu),
     /// Where the percent sign sits after a figure.
     Unit(u8),
     /// The first readings after launch.

@@ -10,15 +10,16 @@ SIL Open Font License 1.1. The bundled files are cut down to the characters the
 app draws. License text: `OFL.txt` (in `assets/fonts` in the source, in
 `licenses` in the download). The icon's letters are drawn with Geist too.
 
-## PawnIO AMDFamily17 module
+## PawnIO AMDFamily17, AMDFamily10 and IntelMSR modules
 
-From PawnIO.Modules by namazso, used unchanged to read a Ryzen's temperature.
+From PawnIO.Modules by namazso, used unchanged to read the processor's
+temperature.
 GNU Lesser General Public License 2.1. License text: `COPYING` in
 `assets/pawnio` in the source, `LGPL-2.1.txt` in `licenses` in the download.
 Source code: https://github.com/namazso/PawnIO.Modules
 
-To use a different build of the module, replace
-`assets/pawnio/AMDFamily17.bin` and run `cargo build --release`.
+To use a different build of a module, replace its
+file in `assets/pawnio` and run `cargo build --release`.
 
 The PawnIO driver itself is not included. You install it yourself from
 https://pawnio.eu

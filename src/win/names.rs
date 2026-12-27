@@ -365,19 +365,6 @@ unsafe fn picture(h: HICON, big: i32, px: u32, radius: f32) -> Option<Icon> {
     out
 }
 
-/// This app's own picture, straight from its exe. It brings its own corners.
-pub fn own_picture(px: u32) -> Option<Icon> {
-    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    // The icon holds a picture drawn for each of these, so take it as it is.
-    // Any other size is averaged down from a bigger one.
-    let drawn = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64].contains(&px);
-    let size = if drawn { px as i32 } else { (px as i32 * 2).max(48) };
-    unsafe {
-        let h = LoadImageW(GetModuleHandleW(null()), std::ptr::without_provenance(1), IMAGE_ICON, size, size, LR_DEFAULTCOLOR);
-        (!h.is_null()).then(|| picture(h.cast(), size, px, 0.0))?
-    }
-}
-
 /// Draws text the bundled fonts can't spell. Windows gets every script right,
 /// including those that join their letters or run from right to left.
 pub fn spell(text: &str, px: f32) -> Option<(Mask, f32)> {

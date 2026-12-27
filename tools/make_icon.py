@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Draws the app's icon: {bm} on a tile of liquid glass.
 
-Writes assets/bobamanager.ico (built into the exe), assets/mark-96.bgra (the
-picture the examples use) and docs/icon.png (for the README).
+Writes assets/bobamanager.ico (built into the exe) and docs/icon.png.
 
 Needs numpy, opencv-python, Pillow, zopfli, and the Geist fonts (SIL OFL):
 
@@ -276,9 +275,6 @@ def main():
     sizes[256] = master.resize((256, 256), Image.BOX)
     data = ico([(n, png(sizes[n])) for n in sorted(sizes)])
     (ROOT / "assets/bobamanager.ico").write_bytes(data)
-    mark = large(weight="Black", width=0.82, track=(-18, 2, -12), detail=1.7).resize((96, 96), Image.BOX)
-    r, g, b, a = mark.split()
-    (ROOT / "assets/mark-96.bgra").write_bytes(Image.merge("RGBA", (b, g, r, a)).tobytes())
     (ROOT / "docs").mkdir(exist_ok=True)
     (ROOT / "docs/icon.png").write_bytes(png(master.resize((512, 512), Image.LANCZOS)))
     print("icon:", len(data), "bytes,", len(sizes), "sizes")

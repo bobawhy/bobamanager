@@ -5,7 +5,7 @@ use super::sampler::machine;
 use super::settings::Settings;
 use super::worker::{effort, News, Worker, NEWS};
 use super::{api, last_words, wide};
-use crate::app::{App, Cmd, Hit, Key, Temp, RATES};
+use crate::app::{COMPACT, App, Cmd, Hit, Key, Temp, RATES};
 use crate::frame::Painter;
 use crate::gfx::TextEngine;
 use crate::hash::Map;
@@ -14,7 +14,6 @@ use crate::ui;
 use std::cell::RefCell;
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
-use std::rc::Rc;
 use windows_sys::core::GUID;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
@@ -200,7 +199,6 @@ impl State {
         self.scale = dpi.max(96) as f32 / 96.0;
         self.app.icons.clear();
         self.asked.clear();
-        self.app.mark = names::own_picture((24.0 * self.scale).round() as u32).map(Rc::new);
     }
 
     /// Picks up whatever the worker has ready. Returns a report to copy.
@@ -225,10 +223,6 @@ impl State {
                         self.asked.remove(&id);
                         continue;
                     }
-                    // Our own is drawn for this very size. Averaged down from a
-                    // bigger one, as other programs' are, it would blur.
-                    let own = icon.is_some() && self.app.task(Some(id)).is_some_and(|t| t.own);
-                    let icon = if own { names::own_picture(self.icon_size()).or(icon) } else { icon };
                     self.app.set_name(id, name.into(), icon, now());
                     self.dirty = true;
                 }
@@ -270,6 +264,25 @@ fn save(hwnd: HWND) {
             || (p.showCmd == SW_SHOWMINIMIZED as u32 && p.flags & WPF_RESTORETOMAXIMIZED != 0);
     }
     s.save();
+}
+
+/// Brings the window to its compact size, around the middle of where it was.
+fn compact(hwnd: HWND) {
+    unsafe {
+        if IsZoomed(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        let dpi = GetDpiForWindow(hwnd).max(96);
+        let k = dpi as f32 / 96.0;
+        let (w, h) = ((COMPACT.0 * k) as i32 + 2 * frame(dpi), (COMPACT.1 * k) as i32 + frame(dpi));
+        let mut r: RECT = zeroed();
+        GetWindowRect(hwnd, &mut r);
+        let room = monitor(hwnd).rcWork;
+        let (w, h) = (w.min(room.right - room.left), h.min(room.bottom - room.top));
+        let x = ((r.left + r.right - w) / 2).clamp(room.left, room.right - w);
+        let y = ((r.top + r.bottom - h) / 2).clamp(room.top, room.bottom - h);
+        SetWindowPos(hwnd, null_mut(), x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
 }
 
 /// Matches the parts Windows draws, the outer border and shadow, to the theme.
@@ -377,6 +390,14 @@ fn run(hwnd: HWND, cmd: Cmd) {
             }
             Cmd::Theme => {
                 dress(hwnd);
+                save(hwnd);
+            }
+            Cmd::Layout(full) => {
+                if full {
+                    ShowWindow(hwnd, SW_MAXIMIZE);
+                } else {
+                    compact(hwnd);
+                }
                 save(hwnd);
             }
             Cmd::Sort => save(hwnd),
