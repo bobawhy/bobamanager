@@ -153,12 +153,12 @@ def large(weight="Bold", width=0.76, track=(-10, 6, -4), detail=1.0):
 
 #    left/right: brace x and width; b, m: x and width; w: stem; hw: flat stroke
 SMALL = {
-    16: dict(left=(1.0, 2.2), right=(13.4, 2.2), braces=(3, 13), brace_w=1.0, b=(4, 3.4), m=(8, 5), w=1, hw=1, asc=4, x=6, base=11),
-    20: dict(left=(1.0, 2.8), right=(16.4, 2.8), braces=(4, 16), brace_w=1.2, b=(5, 4.2), m=(10, 5.5), w=1.5, hw=1.2, asc=5, x=8, base=14),
-    24: dict(left=(1.3, 3.0), right=(19.7, 3.0), braces=(5, 19), brace_w=1.4, b=(5, 5.3), m=(11, 7.5), w=1.5, hw=1.4, asc=6, x=9, base=17),
-    30: dict(left=(1.4, 3.8), right=(25.0, 3.8), braces=(6, 24), brace_w=1.7, b=(7, 6), m=(14, 10), w=2, hw=1.8, asc=8, x=11, base=21),
-    32: dict(left=(1.8, 4.0), right=(26.4, 4.0), braces=(7, 25), brace_w=1.8, b=(7, 7), m=(15, 10), w=2, hw=2, asc=9, x=13, base=23),
-    36: dict(left=(2.2, 4.5), right=(29.3, 4.5), braces=(8, 28), brace_w=2.0, b=(8, 7.8), m=(17, 10.5), w=2.5, hw=2.3, asc=10, x=14, base=25),
+    16: dict(left=(1.0, 2.2), right=(13.4, 2.2), braces=(3, 12), brace_w=1.0, b=(4, 3.4), m=(8, 5), w=1, hw=1, asc=4, x=6, base=10),
+    20: dict(left=(1.0, 2.8), right=(16.4, 2.8), braces=(5, 15), brace_w=1.2, b=(5, 4.2), m=(10, 5.5), w=1.5, hw=1.1, asc=5, x=7, base=12),
+    24: dict(left=(1.3, 3.0), right=(19.7, 3.0), braces=(6, 18), brace_w=1.4, b=(5, 5.3), m=(11, 7.5), w=1.5, hw=1.25, asc=7, x=9, base=15),
+    30: dict(left=(1.4, 3.8), right=(25.0, 3.8), braces=(8, 22), brace_w=1.7, b=(7, 6), m=(14, 10), w=2, hw=1.6, asc=10, x=12, base=19),
+    32: dict(left=(1.8, 4.0), right=(26.4, 4.0), braces=(9, 23), brace_w=1.8, b=(7, 7), m=(15, 10), w=2, hw=1.75, asc=10, x=12, base=20),
+    36: dict(left=(2.2, 4.5), right=(29.3, 4.5), braces=(10, 26), brace_w=2.0, b=(8, 7.8), m=(17, 10.5), w=2.5, hw=2, asc=11, x=14, base=23),
 }
 
 
