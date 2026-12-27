@@ -5,8 +5,7 @@
 <h1 align="center">bobamanager</h1>
 
 <p align="center">
-  A small, quiet system monitor for Windows.<br>
-  GPU, CPU and RAM with temperatures on top, your heaviest tasks underneath.
+  A small, quiet system monitor for Windows written in rust.<br>
 </p>
 
 ![bobamanager's main window](docs/screenshot.png)
