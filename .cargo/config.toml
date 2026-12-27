@@ -1,0 +1,4 @@
+# Build the C runtime into the exe, so it runs on any PC and doesn't pick up a
+# library that happens to lie next to it.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

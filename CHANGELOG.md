@@ -1,0 +1,28 @@
+# Changelog
+
+## 1.0.0
+
+First release on GitHub.
+
+- New icon: {bm} on liquid glass, with letters fitted to the pixel grid at
+  taskbar sizes.
+- The exe is about 40 KB smaller.
+
+## 0.9.0
+
+- CPU temperature shows the average over each update, without the highest and
+  lowest look, so a one-off false reading no longer shows.
+- The F12 report tells the last minute of load and temperature.
+
+## 0.8.0
+
+- Open a program to see each of its processes and end just one.
+- VRAM, a right-click menu, and four boxes on an even grid.
+
+## 0.7.0
+
+- Rebuilt drawing and layout, and readings on their own thread.
+
+## 0.6.0
+
+- First version.
