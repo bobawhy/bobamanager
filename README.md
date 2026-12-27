@@ -22,6 +22,19 @@
 - Six themes.
 - One exe of about 1 MB. Nothing to install, and no network code.
 
+## Compared with Task Manager
+
+| | Task Manager | bobamanager |
+| --- | ---: | ---: |
+| CPU | 0.10% | under 0.01% |
+| RAM (private working set) | 56.8 MB | 3.2 MB |
+
+One 60-second reading on a Ryzen 5 7600X, with both open. Your numbers will vary.
+
+**Download** `bobamanager-1.0.0-windows-x64.zip`, unzip it and run `bobamanager.exe`.
+64-bit Windows 10 or 11. The exe isn't code-signed, so Windows may warn you: **More info > Run anyway**.
+
+_CPU temperature needs an AMD Ryzen and PawnIO (see the readme)._
 ## Download
 
 1. Get `bobamanager-x.y.z-windows-x64.zip` from [Releases](../../releases/latest).
